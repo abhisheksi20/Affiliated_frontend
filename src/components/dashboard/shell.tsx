@@ -33,6 +33,8 @@ const links: Array<{
   { href: "/referrals", label: "Referrals" },
   { href: "/commissions", label: "Commissions" },
   { href: "/payouts", label: "Payouts", financeOnly: true },
+  { href: "/campaigns", label: "Campaigns", adminOnly: true },
+  { href: "/campaign-applications", label: "Applications", adminOnly: true },
   { href: "/users", label: "Users", adminOnly: true },
 ];
 

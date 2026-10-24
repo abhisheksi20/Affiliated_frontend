@@ -31,6 +31,12 @@ type CheckoutOffer = {
   currency: string;
   minorUnitDigits: number;
   product: { name: string; priceMinor: number };
+  campaign?: {
+    name: string;
+    commissionType: "PERCENTAGE" | "FIXED";
+    rateBps: number | null;
+    amountMinor: number | null;
+  } | null;
 };
 
 type OrderResult = {
@@ -105,6 +111,9 @@ export default function CheckoutPage() {
             <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)} noValidate>
               <div className="rounded-lg border bg-background p-4">
                 <p className="text-sm text-muted-foreground">Code {offer.referralCode}</p>
+                {offer.campaign ? (
+                  <p className="mt-1 text-sm">Campaign {offer.campaign.name}</p>
+                ) : null}
                 <p className="mt-1 text-lg font-semibold">{offer.product.name}</p>
                 <p className="mt-1 text-2xl font-semibold">
                   {formatMinor(offer.product.priceMinor, offer.currency, offer.minorUnitDigits)}
