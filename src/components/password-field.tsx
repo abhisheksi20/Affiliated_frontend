@@ -8,11 +8,13 @@ import { Input } from "@/components/ui/input";
 
 type PasswordFieldProps = Omit<React.ComponentProps<typeof Input>, "type"> & {
   copyValue?: string;
+  allowCopy?: boolean;
 };
 
 export function PasswordField({
   className,
   copyValue = "",
+  allowCopy = true,
   ...props
 }: PasswordFieldProps) {
   const [visible, setVisible] = useState(false);
@@ -22,7 +24,7 @@ export function PasswordField({
       <Input
         {...props}
         type={visible ? "text" : "password"}
-        className={`pr-16 ${className ?? ""}`}
+        className={`${allowCopy ? "pr-16" : "pr-9"} ${className ?? ""}`}
       />
       <div className="absolute inset-y-0 right-1 flex items-center">
         <Button
@@ -34,20 +36,22 @@ export function PasswordField({
         >
           {visible ? <EyeOffIcon /> : <EyeIcon />}
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Copy password"
-          onClick={() => {
-            if (!copyValue) return;
-            void navigator.clipboard.writeText(copyValue).then(() => {
-              toast.success("Password copied");
-            });
-          }}
-        >
-          <CopyIcon />
-        </Button>
+        {allowCopy ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Copy password"
+            onClick={() => {
+              if (!copyValue) return;
+              void navigator.clipboard.writeText(copyValue).then(() => {
+                toast.success("Password copied");
+              });
+            }}
+          >
+            <CopyIcon />
+          </Button>
+        ) : null}
       </div>
     </div>
   );

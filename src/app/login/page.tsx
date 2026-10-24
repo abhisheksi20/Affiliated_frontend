@@ -106,7 +106,7 @@ export default function LoginPage() {
                 id="password"
                 autoComplete="current-password"
                 maxLength={72}
-                copyValue={form.watch("password")}
+                allowCopy={false}
                 aria-invalid={Boolean(form.formState.errors.password)}
                 {...form.register("password")}
               />
