@@ -76,13 +76,25 @@ export function PayoutSkeleton() {
 
 export function CheckoutSkeleton() {
   return (
-    <div className="space-y-4" aria-busy="true" aria-live="polite">
-      <Skeleton className="h-28 w-full" />
-      <Skeleton className="h-4 w-16" />
-      <Skeleton className="h-10 w-full" />
-      <Skeleton className="h-4 w-16" />
-      <Skeleton className="h-10 w-full" />
-      <Skeleton className="h-10 w-full" />
+    <div
+      className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(280px,0.9fr)]"
+      aria-busy="true"
+      aria-live="polite"
+    >
+      <div className="order-2 space-y-4 rounded-xl border bg-card p-6 lg:order-1">
+        <Skeleton className="h-5 w-32" />
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-11 w-full" />
+      </div>
+      <div className="order-1 space-y-4 rounded-xl border bg-card p-6 lg:order-2">
+        <Skeleton className="h-5 w-36" />
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-6 w-28" />
+      </div>
     </div>
   );
 }
