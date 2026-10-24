@@ -301,9 +301,6 @@ export default function UsersPage() {
           <p>Email: {created.user.email}</p>
           <p>Role: {created.user.role.replaceAll("_", " ")}</p>
           <p>Password: {created.password}</p>
-          {created.affiliate ? (
-            <p>Referral code: {created.affiliate.referralCode}</p>
-          ) : null}
           <Button
             type="button"
             variant="outline"
@@ -315,9 +312,6 @@ export default function UsersPage() {
                 `Password: ${created.password}`,
                 `Role: ${created.user.role}`,
               ];
-              if (created.affiliate) {
-                lines.push(`Referral code: ${created.affiliate.referralCode}`);
-              }
               copyText(lines.join("\n"), "Details copied");
             }}
           >

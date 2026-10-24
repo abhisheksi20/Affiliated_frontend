@@ -50,7 +50,7 @@ export default function AffiliatesPage() {
         <Button type="submit" variant="outline">Search</Button>
       </form>
       <div className="mt-6">
-        {loading ? <TableSkeleton columns={4} /> : null}
+        {loading ? <TableSkeleton columns={3} /> : null}
         {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
         {!loading && !error && rows.length === 0 ? (
           <EmptyState title="No affiliates found" body={query ? "Try a different search." : "Affiliates appear here after they register in the mobile app."} />
@@ -61,7 +61,6 @@ export default function AffiliatesPage() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Email</TableHead>
-                <TableHead>Code</TableHead>
                 <TableHead>Joined</TableHead>
               </TableRow>
             </TableHeader>
@@ -72,7 +71,6 @@ export default function AffiliatesPage() {
                     <Link className="font-medium underline-offset-4 hover:underline" href={`/affiliates/${row.id}`}>{row.name}</Link>
                   </TableCell>
                   <TableCell>{row.email || "-"}</TableCell>
-                  <TableCell className="font-mono text-xs">{row.referralCode}</TableCell>
                   <TableCell>{formatDate(row.createdAt)}</TableCell>
                 </TableRow>
               ))}

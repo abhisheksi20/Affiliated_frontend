@@ -73,14 +73,6 @@ export default function AffiliateDetailPage() {
               <dt className="text-muted-foreground">Email</dt>
               <dd>{data.affiliate.email || "-"}</dd>
             </div>
-            <div>
-              <dt className="text-muted-foreground">Referral code</dt>
-              <dd className="font-mono">{data.affiliate.referralCode}</dd>
-            </div>
-            <div className="sm:col-span-2">
-              <dt className="text-muted-foreground">Referral link</dt>
-              <dd className="break-all">{data.affiliate.referralUrl}</dd>
-            </div>
           </dl>
           <h2 className="mt-8 text-lg font-medium">Recent commissions</h2>
           {data.commissions.length === 0 ? (
