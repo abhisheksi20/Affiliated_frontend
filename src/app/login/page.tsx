@@ -129,10 +129,6 @@ export default function LoginPage() {
               {form.formState.isSubmitting ? "Signing in..." : "Sign in"}
             </Button>
           </form>
-          <div className="mt-6 space-y-1 text-xs text-muted-foreground">
-            <p>Seeded staff accounts use the password from `SEED_PASSWORD`.</p>
-            <p>manager@demo.test | finance@demo.test | admin@demo.test</p>
-          </div>
         </CardContent>
       </Card>
     </main>
