@@ -14,6 +14,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { PasswordField } from "@/components/password-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, ApiRequestError } from "@/lib/api/client";
@@ -101,11 +102,11 @@ export default function LoginPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
-              <Input
+              <PasswordField
                 id="password"
-                type="password"
                 autoComplete="current-password"
                 maxLength={72}
+                copyValue={form.watch("password")}
                 aria-invalid={Boolean(form.formState.errors.password)}
                 {...form.register("password")}
               />

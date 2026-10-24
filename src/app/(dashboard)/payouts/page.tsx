@@ -289,7 +289,7 @@ export default function PayoutsPage() {
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Total</TableHead>
                       <TableHead>Reference</TableHead>
-                      <TableHead>When</TableHead>
+                      <TableHead>Recorded</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

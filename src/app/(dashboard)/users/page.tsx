@@ -1,17 +1,34 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { CopyIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
+import { toast } from "sonner";
 import { z } from "zod";
+import { PasswordField } from "@/components/password-field";
+import {
+  EmptyState,
+  ErrorState,
+  ShellSkeleton,
+  TableSkeleton,
+} from "@/components/dashboard/state-panel";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { api, ApiRequestError } from "@/lib/api/client";
 import type { Role } from "@/lib/api/types";
 import { canManageUsers, getSession } from "@/lib/auth/session";
-import { ShellSkeleton } from "@/components/dashboard/state-panel";
+import { formatDate } from "@/lib/formatters";
 
 const roles = [
   { value: "AFFILIATE_MANAGER", label: "Affiliate manager" },
@@ -56,11 +73,35 @@ type CreatedUser = {
   password: string;
 };
 
+type ListedUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  createdAt: string;
+};
+
+const roleLabels: Record<Role, string> = {
+  AFFILIATE: "Affiliate",
+  AFFILIATE_MANAGER: "Affiliate manager",
+  FINANCE: "Finance",
+  ADMIN: "Admin",
+};
+
+function copyText(value: string, message: string) {
+  if (!value) return;
+  void navigator.clipboard.writeText(value).then(() => {
+    toast.success(message);
+  });
+}
+
 export default function UsersPage() {
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [formError, setFormError] = useState("");
   const [created, setCreated] = useState<CreatedUser | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [users, setUsers] = useState<ListedUser[]>([]);
+  const [listError, setListError] = useState("");
+  const [loading, setLoading] = useState(true);
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -73,13 +114,30 @@ export default function UsersPage() {
   });
   const role = form.watch("role");
 
+  function loadUsers() {
+    setLoading(true);
+    setListError("");
+    api<ListedUser[]>("/api/v1/users?limit=100")
+      .then((response) => setUsers(response.data))
+      .catch((reason) =>
+        setListError(
+          reason instanceof ApiRequestError
+            ? reason.message
+            : "Could not load users.",
+        ),
+      )
+      .finally(() => setLoading(false));
+  }
+
   useEffect(() => {
-    setAllowed(canManageUsers(getSession()?.user.role || "AFFILIATE"));
+    const isAdmin = canManageUsers(getSession()?.user.role || "AFFILIATE");
+    setAllowed(isAdmin);
+    if (isAdmin) loadUsers();
+    else setLoading(false);
   }, []);
 
   async function onSubmit(values: FormValues) {
     setFormError("");
-    setCopied(false);
     try {
       const response = await api<CreatedUser>("/api/v1/users", {
         method: "POST",
@@ -93,6 +151,7 @@ export default function UsersPage() {
         },
       });
       setCreated(response.data);
+      loadUsers();
       form.reset({
         name: "",
         email: "",
@@ -125,14 +184,14 @@ export default function UsersPage() {
   }
 
   return (
-    <section className="max-w-lg">
+    <section>
       <h1 className="text-2xl font-semibold">Users</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Create an account and send the email and password yourself. The
         password is shown once.
       </p>
       <form
-        className="mt-6 space-y-4"
+        className="mt-6 max-w-lg space-y-4"
         onSubmit={form.handleSubmit(onSubmit)}
         noValidate
       >
@@ -152,13 +211,26 @@ export default function UsersPage() {
         </div>
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
-          <Input
-            id="email"
-            type="email"
-            maxLength={254}
-            aria-invalid={Boolean(form.formState.errors.email)}
-            {...form.register("email")}
-          />
+          <div className="relative">
+            <Input
+              id="email"
+              type="email"
+              maxLength={254}
+              className="pr-9"
+              aria-invalid={Boolean(form.formState.errors.email)}
+              {...form.register("email")}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="absolute top-1/2 right-1 -translate-y-1/2"
+              aria-label="Copy email"
+              onClick={() => copyText(form.getValues("email"), "Email copied")}
+            >
+              <CopyIcon />
+            </Button>
+          </div>
           {form.formState.errors.email ? (
             <p className="text-sm text-destructive">
               {form.formState.errors.email.message}
@@ -182,11 +254,11 @@ export default function UsersPage() {
         </div>
         <div className="space-y-2">
           <Label htmlFor="password">Password</Label>
-          <Input
+          <PasswordField
             id="password"
-            type="text"
             autoComplete="new-password"
             maxLength={72}
+            copyValue={form.watch("password")}
             aria-invalid={Boolean(form.formState.errors.password)}
             {...form.register("password")}
           />
@@ -235,6 +307,8 @@ export default function UsersPage() {
           <Button
             type="button"
             variant="outline"
+            size="icon"
+            aria-label="Copy details"
             onClick={() => {
               const lines = [
                 `Email: ${created.user.email}`,
@@ -244,15 +318,66 @@ export default function UsersPage() {
               if (created.affiliate) {
                 lines.push(`Referral code: ${created.affiliate.referralCode}`);
               }
-              void navigator.clipboard.writeText(lines.join("\n")).then(() => {
-                setCopied(true);
-              });
+              copyText(lines.join("\n"), "Details copied");
             }}
           >
-            {copied ? "Copied" : "Copy details"}
+            <CopyIcon />
           </Button>
         </div>
       ) : null}
+      <div className="mt-10">
+        <h2 className="text-lg font-semibold">Accounts you created</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Passwords are not stored here. Copy an email to share the account.
+        </p>
+        <div className="mt-4">
+          {loading ? <TableSkeleton columns={4} /> : null}
+          {listError ? (
+            <ErrorState message={listError} onRetry={loadUsers} />
+          ) : null}
+          {!loading && !listError && users.length === 0 ? (
+            <EmptyState
+              title="No accounts yet"
+              body="Users you create from this page appear in the list."
+            />
+          ) : null}
+          {!loading && !listError && users.length > 0 ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead>Created</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {users.map((user) => (
+                  <TableRow key={user.id}>
+                    <TableCell>{user.name}</TableCell>
+                    <TableCell>
+                      <span className="inline-flex items-center gap-1">
+                        {user.email}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Copy ${user.email}`}
+                          onClick={() => copyText(user.email, "Email copied")}
+                        >
+                          <CopyIcon />
+                        </Button>
+                      </span>
+                    </TableCell>
+                    <TableCell>{roleLabels[user.role]}</TableCell>
+                    <TableCell>{formatDate(user.createdAt)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : null}
+        </div>
+      </div>
     </section>
   );
 }
