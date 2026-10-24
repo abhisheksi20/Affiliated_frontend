@@ -35,7 +35,7 @@ Affiliate accounts are rejected on this dashboard. They belong in the mobile app
 - Referral list
 - Commission approval and rejection, with a required reason
 - Simulated payout of selected approved commissions, with confirmation
-- Role-based navigation. Finance records payouts. Managers release commissions.
+- Role-based navigation. Finance records payouts. Managers release commissions. Only an admin can open Users and create accounts. The new password is shown once so it can be sent by email.
 
 The access token is kept in `sessionStorage` so a refresh during a demo keeps the session. That is weaker than an HTTP-only cookie. Do not use this storage choice for a production deployment.
 

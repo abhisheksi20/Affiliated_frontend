@@ -38,3 +38,7 @@ export function canReviewCommissions(role: SessionUser["role"]) {
 export function canProcessPayouts(role: SessionUser["role"]) {
   return role === "FINANCE" || role === "ADMIN";
 }
+
+export function canManageUsers(role: SessionUser["role"]) {
+  return role === "ADMIN";
+}

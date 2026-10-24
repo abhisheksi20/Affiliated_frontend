@@ -16,17 +16,24 @@ import {
 import { api } from "@/lib/api/client";
 import type { PublicConfig, SessionUser } from "@/lib/api/types";
 import {
+  canManageUsers,
   canProcessPayouts,
   clearSession,
   getSession,
 } from "@/lib/auth/session";
 
-const links = [
+const links: Array<{
+  href: string;
+  label: string;
+  financeOnly?: boolean;
+  adminOnly?: boolean;
+}> = [
   { href: "/overview", label: "Overview" },
   { href: "/affiliates", label: "Affiliates" },
   { href: "/referrals", label: "Referrals" },
   { href: "/commissions", label: "Commissions" },
   { href: "/payouts", label: "Payouts", financeOnly: true },
+  { href: "/users", label: "Users", adminOnly: true },
 ];
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
@@ -75,9 +82,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const visibleLinks = links.filter(
-    (link) => !link.financeOnly || canProcessPayouts(user.role),
-  );
+  const visibleLinks = links.filter((link) => {
+    if (link.financeOnly && !canProcessPayouts(user.role)) return false;
+    if (link.adminOnly && !canManageUsers(user.role)) return false;
+    return true;
+  });
 
   const nav = (
     <nav className="flex flex-col gap-1" aria-label="Dashboard">
