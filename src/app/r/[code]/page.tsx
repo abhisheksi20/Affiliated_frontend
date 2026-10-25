@@ -44,7 +44,8 @@ type CheckoutOffer = {
 type OrderResult = {
   simulated: boolean;
   referral: { externalOrderId: string; orderAmountMinor: number; currency: string };
-  commission: { amountMinor: number; currency: string; status: string };
+  eligible?: boolean;
+  commission: { amountMinor: number; currency: string; status: string } | null;
 };
 
 export default function CheckoutPage() {
@@ -282,17 +283,20 @@ export default function CheckoutPage() {
               <div className="flex justify-between gap-4">
                 <dt className="text-muted-foreground">Referrer commission</dt>
                 <dd>
-                  {formatMinor(
-                    order.commission.amountMinor,
-                    order.commission.currency,
-                    offer.minorUnitDigits,
-                  )}{" "}
-                  · {statusLabel(order.commission.status).toLowerCase()}
+                  {order.commission
+                    ? `${formatMinor(
+                        order.commission.amountMinor,
+                        order.commission.currency,
+                        offer.minorUnitDigits,
+                      )} · ${statusLabel(order.commission.status).toLowerCase()}`
+                    : "Not eligible"}
                 </dd>
               </div>
             </dl>
             <p className="mt-6 text-xs leading-5 text-muted-foreground">
-              A manager can release this commission from the dashboard.
+              {order.commission
+                ? "A manager can release this commission from the dashboard."
+                : "This order was recorded, but it did not meet the campaign eligibility rules, so no commission was created."}
             </p>
           </div>
         ) : null}

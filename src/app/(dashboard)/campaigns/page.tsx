@@ -14,6 +14,14 @@ import {
 } from "@/components/dashboard/state-panel";
 import { useMoneyConfig } from "@/components/dashboard/shell";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,7 +50,6 @@ const schema = z
     startsAt: z.string().min(1, "Choose a start date"),
     endsAt: z.string().optional(),
     terms: z.string().trim().max(2000).optional(),
-    eligibility: z.string().trim().max(500).optional(),
   })
   .superRefine((value, context) => {
     if (value.commissionType === "PERCENTAGE") {
@@ -79,6 +86,8 @@ type FormValues = z.infer<typeof schema>;
 type Campaign = {
   id: string;
   name: string;
+  summary: string;
+  description: string;
   category: string;
   commissionType: "PERCENTAGE" | "FIXED";
   rateBps: number | null;
@@ -87,7 +96,16 @@ type Campaign = {
   startsAt: string;
   endsAt: string | null;
   status: string;
+  terms: string;
+  eligibilityRules: { type: string; valueMinor: number; summary: string }[];
+  editableFields: string[];
   open: boolean;
+};
+
+type RuleDefinition = {
+  type: string;
+  label: string;
+  description: string;
 };
 
 export default function CampaignsPage() {
@@ -111,10 +129,17 @@ export default function CampaignsPage() {
       startsAt: localInput(new Date()),
       endsAt: "",
       terms: "",
-      eligibility: "",
     },
   });
+  const [rules, setRules] = useState<RuleDefinition[]>([]);
+  const [ruleAmounts, setRuleAmounts] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState<Campaign | null>(null);
+  const [preview, setPreview] = useState<Campaign | null>(null);
+  const [pendingPublish, setPendingPublish] = useState<Campaign | null>(null);
   const commissionType = form.watch("commissionType");
+  const locked = editing
+    ? !editing.editableFields.includes("eligibilityRules")
+    : false;
 
   function load() {
     setLoading(true);
@@ -134,8 +159,12 @@ export default function CampaignsPage() {
   useEffect(() => {
     const isAdmin = canManageUsers(getSession()?.user.role || "AFFILIATE");
     setAllowed(isAdmin);
-    if (isAdmin) load();
-    else setLoading(false);
+    if (isAdmin) {
+      load();
+      api<{ rules: RuleDefinition[] }>("/api/v1/campaigns/form-metadata")
+        .then((response) => setRules(response.data.rules))
+        .catch(() => setRules([]));
+    } else setLoading(false);
   }, []);
 
   async function onSubmit(values: FormValues) {
@@ -146,19 +175,35 @@ export default function CampaignsPage() {
       category: values.category || undefined,
       commissionType: values.commissionType,
       startsAt: new Date(values.startsAt).toISOString(),
-      endsAt: values.endsAt ? new Date(values.endsAt).toISOString() : undefined,
+      endsAt: values.endsAt ? new Date(values.endsAt).toISOString() : null,
       terms: values.terms || undefined,
-      eligibility: values.eligibility || undefined,
-      status: "ACTIVE",
+      eligibilityRules: rules
+        .filter((rule) => Number(ruleAmounts[rule.type]) > 0)
+        .map((rule) => ({
+          type: rule.type,
+          operator: "GTE",
+          valueMinor: Math.round(Number(ruleAmounts[rule.type]) * 10 ** digits),
+        })),
     };
     if (values.commissionType === "PERCENTAGE") {
       body.rateBps = Math.round(Number(values.ratePercent) * 100);
     } else {
       body.amountMinor = Math.round(Number(values.amountMajor) * 10 ** digits);
     }
+    const payload = editing
+      ? Object.fromEntries(
+          Object.entries(body).filter(([key]) => editing.editableFields.includes(key)),
+        )
+      : body;
     try {
-      await api("/api/v1/campaigns", { method: "POST", body });
-      toast.success("Campaign created");
+      if (editing) {
+        await api(`/api/v1/campaigns/${editing.id}`, { method: "PATCH", body: payload });
+        toast.success("Campaign saved");
+        setEditing(null);
+      } else {
+        await api("/api/v1/campaigns", { method: "POST", body: payload });
+        toast.success("Draft saved");
+      }
       form.reset({
         ...form.getValues(),
         name: "",
@@ -166,23 +211,47 @@ export default function CampaignsPage() {
         description: "",
         category: "",
         terms: "",
-        eligibility: "",
       });
+      setRuleAmounts({});
       load();
     } catch (reason) {
       toast.error(
         reason instanceof ApiRequestError
           ? reason.message
-          : "Could not create the campaign.",
+          : "Could not save the campaign.",
       );
     }
   }
 
-  async function setStatus(id: string, status: "ACTIVE" | "INACTIVE") {
+  function beginEdit(row: Campaign) {
+    setEditing(row);
+    form.reset({
+      name: row.name,
+      summary: row.summary || "",
+      description: row.description || "",
+      category: row.category || "",
+      commissionType: row.commissionType,
+      ratePercent: row.rateBps ? String(row.rateBps / 100) : "",
+      amountMajor: row.amountMinor
+        ? String(row.amountMinor / 10 ** digits)
+        : "",
+      startsAt: localInput(new Date(row.startsAt)),
+      endsAt: row.endsAt ? localInput(new Date(row.endsAt)) : "",
+      terms: row.terms || "",
+    });
+    const amounts: Record<string, string> = {};
+    for (const rule of row.eligibilityRules || []) {
+      amounts[rule.type] = String(rule.valueMinor / 10 ** digits);
+    }
+    setRuleAmounts(amounts);
+  }
+
+  async function transition(id: string, action: string, success: string) {
     setBusyId(id);
     try {
-      await api(`/api/v1/campaigns/${id}`, { method: "PATCH", body: { status } });
-      toast.success(status === "ACTIVE" ? "Campaign activated" : "Campaign paused");
+      await api(`/api/v1/campaigns/${id}/${action}`, { method: "POST", body: {} });
+      toast.success(success);
+      setPendingPublish(null);
       load();
     } catch (reason) {
       toast.error(
@@ -211,8 +280,8 @@ export default function CampaignsPage() {
     <section>
       <h1 className="text-2xl font-semibold">Campaigns</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Create a campaign affiliates can apply to promote. Commission is
-        calculated by the server after a purchase.
+        Save a draft, preview it, then publish. After publication, only the
+        name, summary, description, and category can change.
       </p>
       <form
         className="mt-6 grid max-w-3xl gap-4"
@@ -231,49 +300,83 @@ export default function CampaignsPage() {
         <Field label="Category" error={form.formState.errors.category?.message}>
           <Input maxLength={40} {...form.register("category")} />
         </Field>
-        <Field label="Commission type">
-          <select
-            className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
-            {...form.register("commissionType")}
+        <fieldset disabled={locked} className="grid gap-4 disabled:opacity-60">
+          {locked ? (
+            <p className="text-sm text-muted-foreground">
+              Commission, dates, terms, and eligibility are locked after publication.
+            </p>
+          ) : null}
+          <Field label="Commission type">
+            <select
+              className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+              {...form.register("commissionType")}
+            >
+              <option value="PERCENTAGE">Percentage</option>
+              <option value="FIXED">Fixed amount</option>
+            </select>
+          </Field>
+          {commissionType === "PERCENTAGE" ? (
+            <Field label="Rate (%)" error={form.formState.errors.ratePercent?.message}>
+              <Input inputMode="decimal" {...form.register("ratePercent")} />
+            </Field>
+          ) : (
+            <Field
+              label={`Amount (${money?.currency || "INR"})`}
+              error={form.formState.errors.amountMajor?.message}
+            >
+              <Input inputMode="decimal" {...form.register("amountMajor")} />
+            </Field>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Starts" error={form.formState.errors.startsAt?.message}>
+              <Input type="datetime-local" {...form.register("startsAt")} />
+            </Field>
+            <Field label="Ends (optional)" error={form.formState.errors.endsAt?.message}>
+              <Input type="datetime-local" {...form.register("endsAt")} />
+            </Field>
+          </div>
+          {rules.map((rule) => (
+            <Field key={rule.type} label={`${rule.label} (${money?.currency || "INR"})`}>
+              <Input
+                inputMode="decimal"
+                value={ruleAmounts[rule.type] || ""}
+                placeholder={rule.description}
+                onChange={(event) =>
+                  setRuleAmounts((current) => ({
+                    ...current,
+                    [rule.type]: event.target.value,
+                  }))
+                }
+              />
+            </Field>
+          ))}
+          <Field label="Terms" error={form.formState.errors.terms?.message}>
+            <Textarea maxLength={2000} {...form.register("terms")} />
+          </Field>
+        </fieldset>
+        <div className="flex gap-2">
+          <Button
+            className="w-fit gap-2"
+            type="submit"
+            disabled={form.formState.isSubmitting}
           >
-            <option value="PERCENTAGE">Percentage</option>
-            <option value="FIXED">Fixed amount</option>
-          </select>
-        </Field>
-        {commissionType === "PERCENTAGE" ? (
-          <Field label="Rate (%)" error={form.formState.errors.ratePercent?.message}>
-            <Input inputMode="decimal" {...form.register("ratePercent")} />
-          </Field>
-        ) : (
-          <Field
-            label={`Amount (${money?.currency || "INR"})`}
-            error={form.formState.errors.amountMajor?.message}
-          >
-            <Input inputMode="decimal" {...form.register("amountMajor")} />
-          </Field>
-        )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Starts" error={form.formState.errors.startsAt?.message}>
-            <Input type="datetime-local" {...form.register("startsAt")} />
-          </Field>
-          <Field label="Ends (optional)" error={form.formState.errors.endsAt?.message}>
-            <Input type="datetime-local" {...form.register("endsAt")} />
-          </Field>
+            {form.formState.isSubmitting ? <Spinner /> : null}
+            {editing ? "Save changes" : "Save draft"}
+          </Button>
+          {editing ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setEditing(null);
+                setRuleAmounts({});
+                form.reset();
+              }}
+            >
+              Cancel
+            </Button>
+          ) : null}
         </div>
-        <Field label="Eligibility" error={form.formState.errors.eligibility?.message}>
-          <Textarea maxLength={500} {...form.register("eligibility")} />
-        </Field>
-        <Field label="Terms" error={form.formState.errors.terms?.message}>
-          <Textarea maxLength={2000} {...form.register("terms")} />
-        </Field>
-        <Button
-          className="w-fit gap-2"
-          type="submit"
-          disabled={form.formState.isSubmitting}
-        >
-          {form.formState.isSubmitting ? <Spinner /> : null}
-          Create campaign
-        </Button>
       </form>
       <div className="mt-10">
         {loading ? <TableSkeleton columns={6} /> : null}
@@ -310,19 +413,61 @@ export default function CampaignsPage() {
                     <StatusBadge status={row.status} />
                   </TableCell>
                   <TableCell>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busyId === row.id}
-                      onClick={() =>
-                        setStatus(
-                          row.id,
-                          row.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
-                        )
-                      }
-                    >
-                      {row.status === "ACTIVE" ? "Pause" : "Activate"}
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant="outline" onClick={() => beginEdit(row)}>
+                        Edit
+                      </Button>
+                      {row.status === "DRAFT" ? (
+                        <>
+                          <Button size="sm" variant="outline" onClick={() => setPreview(row)}>
+                            Preview
+                          </Button>
+                          <Button size="sm" onClick={() => setPendingPublish(row)}>
+                            Publish
+                          </Button>
+                        </>
+                      ) : null}
+                      {row.status === "PUBLISHED" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busyId === row.id}
+                          onClick={() => transition(row.id, "pause", "Campaign paused")}
+                        >
+                          Pause
+                        </Button>
+                      ) : null}
+                      {row.status === "PAUSED" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busyId === row.id}
+                          onClick={() => transition(row.id, "resume", "Campaign resumed")}
+                        >
+                          Resume
+                        </Button>
+                      ) : null}
+                      {row.status === "PUBLISHED" || row.status === "PAUSED" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busyId === row.id}
+                          onClick={() => transition(row.id, "end", "Campaign ended")}
+                        >
+                          End
+                        </Button>
+                      ) : null}
+                      {row.status !== "ARCHIVED" && row.status !== "DRAFT" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busyId === row.id}
+                          onClick={() => transition(row.id, "archive", "Campaign archived")}
+                        >
+                          Archive
+                        </Button>
+                      ) : null}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -330,7 +475,73 @@ export default function CampaignsPage() {
           </Table>
         ) : null}
       </div>
+      <Dialog open={preview !== null} onOpenChange={(open) => !open && setPreview(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Preview</DialogTitle>
+            <DialogDescription>
+              This is the affiliate view. It is not published.
+            </DialogDescription>
+          </DialogHeader>
+          {preview ? <CampaignPreview campaign={preview} digits={digits} /> : null}
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={pendingPublish !== null}
+        onOpenChange={(open) => !open && setPendingPublish(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Publish this campaign?</DialogTitle>
+            <DialogDescription>
+              Affiliates can apply after it is published and the start date has
+              passed. Commission, dates, terms, and eligibility stay locked.
+            </DialogDescription>
+          </DialogHeader>
+          {pendingPublish ? (
+            <CampaignPreview campaign={pendingPublish} digits={digits} />
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPendingPublish(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!pendingPublish || busyId === pendingPublish.id}
+              onClick={() =>
+                pendingPublish &&
+                transition(pendingPublish.id, "publish", "Campaign published")
+              }
+            >
+              Publish
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
+  );
+}
+
+function CampaignPreview({
+  campaign,
+  digits,
+}: {
+  campaign: Campaign;
+  digits: number;
+}) {
+  return (
+    <div className="space-y-2 text-sm">
+      <p className="font-medium">{campaign.name}</p>
+      <p>{campaign.summary || campaign.description || "No description."}</p>
+      <p>{commissionText(campaign, digits)}</p>
+      <p>
+        {formatDate(campaign.startsAt)}
+        {campaign.endsAt ? ` – ${formatDate(campaign.endsAt)}` : ""}
+      </p>
+      {(campaign.eligibilityRules || []).map((rule) => (
+        <p key={rule.type}>{rule.summary}</p>
+      ))}
+      <p>{campaign.terms || "No extra terms."}</p>
+    </div>
   );
 }
 

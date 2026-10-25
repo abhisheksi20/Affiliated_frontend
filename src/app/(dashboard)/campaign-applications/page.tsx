@@ -68,6 +68,7 @@ type Application = {
     description?: string;
     terms?: string;
     eligibility?: string;
+    eligibilityRules?: { summary: string }[];
     startsAt?: string;
     endsAt?: string | null;
     status?: string;
@@ -428,7 +429,11 @@ export default function CampaignApplicationsPage() {
               </p>
               <p>
                 <span className="text-muted-foreground">Eligibility: </span>
-                {selected.campaign.eligibility || "-"}
+                {selected.campaign.eligibilityRules?.length
+                  ? selected.campaign.eligibilityRules
+                      .map((rule) => rule.summary)
+                      .join(" ")
+                  : selected.campaign.eligibility || "No extra requirements."}
               </p>
               <p>
                 <span className="text-muted-foreground">Message: </span>
